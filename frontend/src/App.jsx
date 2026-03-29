@@ -4,12 +4,12 @@ import {
   getFindings,
   getProjects,
   parseMock,
-  uploadAnalysisZip,
   parseZip,
-  upsertSettings,
   runTbdyChecks,
+  upsertSettings,
+  uploadAnalysisZip,
+  getBaseShear,
 } from "./api";
-import { getBaseShear } from "./api";
 
 function Badge({ value }) {
   const cls =
@@ -59,7 +59,6 @@ export default function App() {
 
   const [severityFilter, setSeverityFilter] = useState("ALL");
 
-  // Settings (TBDY checks için)
   const [settings, setSettings] = useState({
     hazardLevel: "DD2",
     soilClass: "ZC",
@@ -67,6 +66,8 @@ export default function App() {
     systemType: "RC_FRAME",
     rFactor: 8.0,
     driftLimit: 0.02,
+    equivalentBaseShearX: 2996,
+    equivalentBaseShearY: 2830,
   });
 
   const selectedProject = useMemo(
@@ -95,18 +96,14 @@ export default function App() {
     const name = newName.trim();
     if (!name) return;
 
-    try {
-      const created = await createProject(name);
-      setNewName("");
-      await loadProjects();
-      setSelectedProjectId(created.id);
-      setAnalysis(null);
-      setFindings([]);
-      setFile(null);
-    } catch (err) {
-      console.error(err);
-      alert("Create project failed. Backend loglarına bak.");
-    }
+    const created = await createProject(name);
+    setNewName("");
+    await loadProjects();
+    setSelectedProjectId(created.id);
+    setAnalysis(null);
+    setFindings([]);
+    setFile(null);
+    setBaseShearRows([]);
   }
 
   async function onUpload() {
@@ -118,6 +115,7 @@ export default function App() {
       const created = await uploadAnalysisZip(selectedProjectId, file);
       setAnalysis(created);
       setFindings([]);
+      setBaseShearRows([]);
     } catch (e) {
       console.error(e);
       alert("Upload failed. Backend loglarına bak.");
@@ -128,6 +126,7 @@ export default function App() {
 
   async function onParseMock() {
     if (!analysis?.id) return;
+
     try {
       setLoadingFindings(true);
       await parseMock(analysis.id);
@@ -146,15 +145,10 @@ export default function App() {
 
     try {
       setLoadingFindings(true);
-
       await parseZip(analysis.id);
-
-      // ⬇️ parse sonrası base shear verisini çek
-      const bs = await getBaseShear(analysis.id);
-      setBaseShearRows(bs);
-
+      const rows = await getBaseShear(analysis.id);
+      setBaseShearRows(rows);
       alert("ZIP parsed ✅");
-
     } catch (e) {
       console.error(e);
       alert("Parse ZIP failed. Backend loglarına bak.");
@@ -169,18 +163,31 @@ export default function App() {
     try {
       setLoadingFindings(true);
 
-      // 1) settings kaydet
-      await upsertSettings(analysis.id, settings);
+      await upsertSettings(analysis.id, {
+        ...settings,
+        importanceFactor: Number(settings.importanceFactor),
+        rFactor: Number(settings.rFactor),
+        driftLimit: Number(settings.driftLimit),
+        equivalentBaseShearX:
+          settings.equivalentBaseShearX !== "" && settings.equivalentBaseShearX != null
+            ? Number(settings.equivalentBaseShearX)
+            : null,
+        equivalentBaseShearY:
+          settings.equivalentBaseShearY !== "" && settings.equivalentBaseShearY != null
+            ? Number(settings.equivalentBaseShearY)
+            : null,
+      });
 
-      // 2) checks çalıştır
       await runTbdyChecks(analysis.id);
 
-      // 3) findings çek
       const data = await getFindings(analysis.id);
       setFindings(data);
+
+      const rows = await getBaseShear(analysis.id);
+      setBaseShearRows(rows);
     } catch (e) {
       console.error(e);
-      alert("Run TBDY checks failed. Backend loglarına bak.");
+      alert("TBDY checks failed. Backend loglarına bak.");
     } finally {
       setLoadingFindings(false);
     }
@@ -245,6 +252,7 @@ export default function App() {
                           setAnalysis(null);
                           setFindings([]);
                           setFile(null);
+                          setBaseShearRows([]);
                         }}
                         className={[
                           "w-full text-left p-3 rounded-2xl border transition",
@@ -254,7 +262,11 @@ export default function App() {
                         ].join(" ")}
                       >
                         <div className="text-sm font-extrabold">{p.name}</div>
-                        <div className={`mt-1 text-[11px] ${active ? "text-white/70" : "text-slate-500"}`}>
+                        <div
+                          className={`mt-1 text-[11px] ${
+                            active ? "text-white/70" : "text-slate-500"
+                          }`}
+                        >
                           {p.id}
                         </div>
                       </button>
@@ -342,7 +354,9 @@ export default function App() {
                   <div className="mt-4 grid grid-cols-2 gap-2">
                     <select
                       value={settings.hazardLevel}
-                      onChange={(e) => setSettings((s) => ({ ...s, hazardLevel: e.target.value }))}
+                      onChange={(e) =>
+                        setSettings((s) => ({ ...s, hazardLevel: e.target.value }))
+                      }
                       className="text-sm px-3 py-2 rounded-xl border border-slate-200 bg-white"
                     >
                       <option value="DD1">DD1</option>
@@ -353,7 +367,9 @@ export default function App() {
 
                     <select
                       value={settings.soilClass}
-                      onChange={(e) => setSettings((s) => ({ ...s, soilClass: e.target.value }))}
+                      onChange={(e) =>
+                        setSettings((s) => ({ ...s, soilClass: e.target.value }))
+                      }
                       className="text-sm px-3 py-2 rounded-xl border border-slate-200 bg-white"
                     >
                       <option value="ZA">ZA</option>
@@ -368,7 +384,10 @@ export default function App() {
                       step="0.1"
                       value={settings.importanceFactor}
                       onChange={(e) =>
-                        setSettings((s) => ({ ...s, importanceFactor: Number(e.target.value) }))
+                        setSettings((s) => ({
+                          ...s,
+                          importanceFactor: Number(e.target.value),
+                        }))
                       }
                       className="text-sm px-3 py-2 rounded-xl border border-slate-200"
                       placeholder="Importance factor"
@@ -379,7 +398,10 @@ export default function App() {
                       step="0.01"
                       value={settings.driftLimit}
                       onChange={(e) =>
-                        setSettings((s) => ({ ...s, driftLimit: Number(e.target.value) }))
+                        setSettings((s) => ({
+                          ...s,
+                          driftLimit: Number(e.target.value),
+                        }))
                       }
                       className="text-sm px-3 py-2 rounded-xl border border-slate-200"
                       placeholder="Drift limit"
@@ -388,7 +410,9 @@ export default function App() {
                     <input
                       type="text"
                       value={settings.systemType}
-                      onChange={(e) => setSettings((s) => ({ ...s, systemType: e.target.value }))}
+                      onChange={(e) =>
+                        setSettings((s) => ({ ...s, systemType: e.target.value }))
+                      }
                       className="text-sm px-3 py-2 rounded-xl border border-slate-200 col-span-2"
                       placeholder="System type (e.g. RC_FRAME)"
                     />
@@ -397,9 +421,41 @@ export default function App() {
                       type="number"
                       step="0.1"
                       value={settings.rFactor}
-                      onChange={(e) => setSettings((s) => ({ ...s, rFactor: Number(e.target.value) }))}
+                      onChange={(e) =>
+                        setSettings((s) => ({ ...s, rFactor: Number(e.target.value) }))
+                      }
                       className="text-sm px-3 py-2 rounded-xl border border-slate-200 col-span-2"
                       placeholder="R factor"
+                    />
+
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={settings.equivalentBaseShearX}
+                      onChange={(e) =>
+                        setSettings((s) => ({
+                          ...s,
+                          equivalentBaseShearX:
+                            e.target.value === "" ? "" : Number(e.target.value),
+                        }))
+                      }
+                      className="text-sm px-3 py-2 rounded-xl border border-slate-200"
+                      placeholder="Equivalent Base Shear X"
+                    />
+
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={settings.equivalentBaseShearY}
+                      onChange={(e) =>
+                        setSettings((s) => ({
+                          ...s,
+                          equivalentBaseShearY:
+                            e.target.value === "" ? "" : Number(e.target.value),
+                        }))
+                      }
+                      className="text-sm px-3 py-2 rounded-xl border border-slate-200"
+                      placeholder="Equivalent Base Shear Y"
                     />
                   </div>
 
@@ -411,7 +467,9 @@ export default function App() {
                           <p className="text-sm font-extrabold text-slate-900">
                             {analysis.originalFilename}
                           </p>
-                          <p className="mt-1 text-[12px] text-slate-500">ID: {analysis.id}</p>
+                          <p className="mt-1 text-[12px] text-slate-500">
+                            ID: {analysis.id}
+                          </p>
                         </div>
                         <span className="text-xs font-bold px-3 py-1 rounded-full bg-slate-900 text-white">
                           {analysis.status}
@@ -419,7 +477,9 @@ export default function App() {
                       </div>
                     </div>
                   ) : (
-                    <div className="mt-4 text-sm text-slate-500">Henüz upload yapılmadı.</div>
+                    <div className="mt-4 text-sm text-slate-500">
+                      Henüz upload yapılmadı.
+                    </div>
                   )}
                 </div>
 
@@ -428,18 +488,64 @@ export default function App() {
                   <ul className="mt-2 text-sm text-slate-600 space-y-2 list-disc pl-5">
                     <li>Project seç</li>
                     <li>ZIP upload et</li>
-                    <li>Parse ZIP (real) → DB’ye drift/mode yazılır</li>
+                    <li>Parse ZIP (real) → DB’ye drift/mode/base shear yazılır</li>
                     <li>Run TBDY checks → findings oluşur</li>
                   </ul>
 
                   <div className="mt-4 rounded-2xl bg-emerald-50 border border-emerald-200 p-3">
                     <p className="text-sm font-extrabold text-emerald-800">CV Impact</p>
                     <p className="mt-1 text-sm text-emerald-700">
-                      React + Tailwind + Spring Boot + PostgreSQL + File upload + Flyway + Domain logic
+                      React + Tailwind + Spring Boot + PostgreSQL + File upload + Flyway +
+                      Domain logic
                     </p>
                   </div>
                 </div>
               </div>
+            </Card>
+
+            <Card
+              title="Base Shear Results"
+              subtitle={
+                analysis?.id
+                  ? "Parsed base shear rows from ZIP"
+                  : "Upload and parse ZIP to see base shear values"
+              }
+            >
+              {!baseShearRows.length ? (
+                <div className="text-sm text-slate-500">
+                  Henüz base shear verisi yok.
+                </div>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left">
+                    <thead>
+                      <tr className="text-xs text-slate-500">
+                        <th className="py-2">Load Case</th>
+                        <th className="py-2">Base Shear (kN)</th>
+                        <th className="py-2">Scale Factor</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {baseShearRows.map((row, i) => (
+                        <tr
+                          key={`${row.loadCase}-${i}`}
+                          className="border-t border-slate-100"
+                        >
+                          <td className="py-3 font-mono text-sm text-slate-800">
+                            {row.loadCase}
+                          </td>
+                          <td className="py-3 text-sm text-slate-700">
+                            {row.baseShearKn}
+                          </td>
+                          <td className="py-3 text-sm text-slate-700">
+                            {row.scaleFactor}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
             </Card>
 
             <Card
@@ -475,64 +581,51 @@ export default function App() {
                     <thead>
                       <tr className="text-xs text-slate-500">
                         <th className="py-2">Severity</th>
+                        <th className="py-2">Status</th>
                         <th className="py-2">Code</th>
+                        <th className="py-2">TBDY Ref</th>
+                        <th className="py-2">Formula</th>
                         <th className="py-2">Title</th>
                         <th className="py-2">Recommendation</th>
                       </tr>
                     </thead>
                     <tbody>
                       {filteredFindings.map((f) => (
-                        <tr key={f.id} className="border-t border-slate-100">
+                        <tr key={f.id} className="border-t border-slate-100 align-top">
                           <td className="py-3">
                             <Badge value={f.severity} />
                           </td>
-                          <td className="py-3 font-mono text-xs text-slate-700">{f.code}</td>
+
+                          <td className="py-3 text-sm font-bold text-slate-700">
+                            {f.status}
+                          </td>
+
+                          <td className="py-3 font-mono text-xs text-slate-700">
+                            {f.code}
+                          </td>
+
+                          <td className="py-3 text-sm text-slate-700">
+                            {f.tbdyReference || "-"}
+                          </td>
+
+                          <td className="py-3 text-xs font-mono text-slate-600">
+                            {f.formulaText || "-"}
+                          </td>
+
                           <td className="py-3 font-bold text-slate-900">
                             {f.title}
                             {f.evidence ? (
                               <div className="mt-1 text-xs text-slate-500">
                                 Evidence:{" "}
-                                <span className="font-mono">{JSON.stringify(f.evidence)}</span>
+                                <span className="font-mono break-all">
+                                  {JSON.stringify(f.evidence)}
+                                </span>
                               </div>
                             ) : null}
                           </td>
-                          <td className="py-3 text-sm text-slate-700">{f.recommendation}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-            </Card>
-            <Card
-              title="Base Shear"
-              subtitle="Parsed from SAP output"
-            >
-              {!baseShearRows.length ? (
-                <div className="text-sm text-slate-500">
-                  No base shear data yet. Run "Parse ZIP (real)".
-                </div>
-              ) : (
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left">
-                    <thead>
-                      <tr className="text-xs text-slate-500">
-                        <th className="py-2">Load Case</th>
-                        <th className="py-2">Base Shear (kN)</th>
-                        <th className="py-2">Scale Factor</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {baseShearRows.map((r, i) => (
-                        <tr key={i} className="border-t border-slate-100">
-                          <td className="py-3 font-bold text-slate-900">
-                            {r.loadCase}
-                          </td>
-                          <td className="py-3 text-slate-700">
-                            {r.baseShearKn}
-                          </td>
-                          <td className="py-3 text-slate-700">
-                            {r.scaleFactor}
+
+                          <td className="py-3 text-sm text-slate-700">
+                            {f.recommendation}
                           </td>
                         </tr>
                       ))}

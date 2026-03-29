@@ -9,12 +9,15 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "analysis_settings")
-@Getter @Setter
-@NoArgsConstructor @AllArgsConstructor @Builder
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class AnalysisSettings {
 
     @Id
-    @Column(name="analysis_id", columnDefinition = "uuid")
+    @Column(name = "analysis_id", columnDefinition = "uuid")
     private UUID analysisId;
 
     @OneToOne(fetch = FetchType.LAZY)
@@ -22,28 +25,34 @@ public class AnalysisSettings {
     @JoinColumn(name = "analysis_id")
     private Analysis analysis;
 
-    @Column(name="hazard_level", nullable = false)
+    @Column(name = "hazard_level", nullable = false)
     private String hazardLevel;
 
-    @Column(name="soil_class", nullable = false)
+    @Column(name = "soil_class", nullable = false)
     private String soilClass;
 
-    @Column(name="importance_factor", nullable = false)
+    @Column(name = "importance_factor", nullable = false)
     private BigDecimal importanceFactor;
 
-    @Column(name="system_type", nullable = false)
+    @Column(name = "system_type", nullable = false)
     private String systemType;
 
-    @Column(name="r_factor", nullable = false)
+    @Column(name = "r_factor", nullable = false)
     private BigDecimal rFactor;
 
-    @Column(name="drift_limit", nullable = false)
+    @Column(name = "drift_limit", nullable = false)
     private BigDecimal driftLimit;
 
-    @Column(name="created_at", nullable = false)
+    @Column(name = "equivalent_base_shear_x", precision = 12, scale = 2)
+    private BigDecimal equivalentBaseShearX;
+
+    @Column(name = "equivalent_base_shear_y", precision = 12, scale = 2)
+    private BigDecimal equivalentBaseShearY;
+
+    @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 
-    @Column(name="updated_at", nullable = false)
+    @Column(name = "updated_at", nullable = false)
     private OffsetDateTime updatedAt;
 
     @PrePersist

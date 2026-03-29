@@ -8,24 +8,27 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "analysis_base_shear")
-@Getter @Setter
-@NoArgsConstructor @AllArgsConstructor @Builder
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class AnalysisBaseShear {
 
     @Id
     @Column(columnDefinition = "uuid")
     private UUID id;
 
-    @ManyToOne(optional = false, fetch = FetchType.LAZY)
+    @ManyToOne(optional = false)
     @JoinColumn(name = "analysis_id")
     private Analysis analysis;
 
-    @Column(name = "load_case", nullable = false, length = 50)
+    @Column(name = "load_case", nullable = false, length = 20)
     private String loadCase;
 
-    @Column(name = "base_shear_kn", nullable = false, precision = 18, scale = 6)
+    @Column(name = "base_shear_kn", nullable = false, precision = 12, scale = 2)
     private BigDecimal baseShearKn;
 
-    @Column(name = "scale_factor", nullable = false, precision = 18, scale = 6)
+    @Column(name = "scale_factor", nullable = false, precision = 12, scale = 4)
     private BigDecimal scaleFactor;
 }

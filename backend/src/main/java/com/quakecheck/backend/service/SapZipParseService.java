@@ -21,24 +21,28 @@ public class SapZipParseService {
     private final AnalysisStoryDriftRepository driftRepo;
     private final AnalysisModalMassRepository modalRepo;
     private final AnalysisBaseShearRepository baseShearRepo;
+    private final AnalysisTorsionRepository torsionRepo;
 
     @Transactional
     public void parse(UUID analysisId) {
         Analysis analysis = analysisRepository.findById(analysisId)
                 .orElseThrow(() -> new IllegalArgumentException("Analysis not found"));
 
-        // idempotent
         driftRepo.deleteAllByAnalysis_Id(analysisId);
         modalRepo.deleteAllByAnalysis_Id(analysisId);
         baseShearRepo.deleteAllByAnalysis_Id(analysisId);
+        torsionRepo.deleteAllByAnalysis_Id(analysisId);
 
         File zip = new File(analysis.getStoragePath());
-        if (!zip.exists()) throw new IllegalStateException("Zip not found on disk: " + zip);
+        if (!zip.exists()) {
+            throw new IllegalStateException("Zip not found on disk: " + zip);
+        }
 
         try (ZipFile zf = new ZipFile(zip)) {
             parseStoryDrifts(zf, analysis);
             parseModalMass(zf, analysis);
             parseBaseShear(zf, analysis);
+            parseTorsion(zf, analysis);
         } catch (IOException e) {
             throw new RuntimeException("Zip parse failed", e);
         }
@@ -46,15 +50,18 @@ public class SapZipParseService {
 
     private void parseStoryDrifts(ZipFile zf, Analysis analysis) throws IOException {
         ZipEntry entry = zf.getEntry("story_drifts.csv");
-        if (entry == null) return; // opsiyonel olsun
+        if (entry == null) return;
 
-        try (BufferedReader br = new BufferedReader(new InputStreamReader(zf.getInputStream(entry), StandardCharsets.UTF_8))) {
+        try (BufferedReader br = new BufferedReader(
+                new InputStreamReader(zf.getInputStream(entry), StandardCharsets.UTF_8))) {
+
             String header = br.readLine(); // Story,Combo,DriftRatio
             if (header == null) return;
 
             String line;
             while ((line = br.readLine()) != null) {
                 if (line.isBlank()) continue;
+
                 String[] p = line.split(",", -1);
                 if (p.length < 3) continue;
 
@@ -71,15 +78,18 @@ public class SapZipParseService {
 
     private void parseModalMass(ZipFile zf, Analysis analysis) throws IOException {
         ZipEntry entry = zf.getEntry("modal_mass.csv");
-        if (entry == null) return; // opsiyonel olsun
+        if (entry == null) return;
 
-        try (BufferedReader br = new BufferedReader(new InputStreamReader(zf.getInputStream(entry), StandardCharsets.UTF_8))) {
-            String header = br.readLine(); // Mode,Period,Ux,Uy
+        try (BufferedReader br = new BufferedReader(
+                new InputStreamReader(zf.getInputStream(entry), StandardCharsets.UTF_8))) {
+
+            String header = br.readLine(); // Mode,PeriodSec,Ux,Uy
             if (header == null) return;
 
             String line;
             while ((line = br.readLine()) != null) {
                 if (line.isBlank()) continue;
+
                 String[] p = line.split(",", -1);
                 if (p.length < 4) continue;
 
@@ -97,15 +107,18 @@ public class SapZipParseService {
 
     private void parseBaseShear(ZipFile zf, Analysis analysis) throws IOException {
         ZipEntry entry = zf.getEntry("base_shear.csv");
-        if (entry == null) return; // opsiyonel
+        if (entry == null) return;
 
-        try (BufferedReader br = new BufferedReader(new InputStreamReader(zf.getInputStream(entry), StandardCharsets.UTF_8))) {
+        try (BufferedReader br = new BufferedReader(
+                new InputStreamReader(zf.getInputStream(entry), StandardCharsets.UTF_8))) {
+
             String header = br.readLine(); // LoadCase,BaseShear_kN,ScaleFactor
             if (header == null) return;
 
             String line;
             while ((line = br.readLine()) != null) {
                 if (line.isBlank()) continue;
+
                 String[] p = line.split(",", -1);
                 if (p.length < 3) continue;
 
@@ -115,6 +128,45 @@ public class SapZipParseService {
                         .loadCase(p[0].trim())
                         .baseShearKn(new BigDecimal(p[1].trim()))
                         .scaleFactor(new BigDecimal(p[2].trim()))
+                        .build());
+            }
+        }
+    }
+
+    private void parseTorsion(ZipFile zf, Analysis analysis) throws IOException {
+        ZipEntry entry = zf.getEntry("torsion.csv");
+        if (entry == null) return;
+
+        try (BufferedReader br = new BufferedReader(
+                new InputStreamReader(zf.getInputStream(entry), StandardCharsets.UTF_8))) {
+
+            String header = br.readLine(); // Story,Direction,DeltaMax,DeltaAvg
+            if (header == null) return;
+
+            String line;
+            while ((line = br.readLine()) != null) {
+                if (line.isBlank()) continue;
+
+                String[] p = line.split(",", -1);
+                if (p.length < 4) continue;
+
+                BigDecimal deltaMax = new BigDecimal(p[2].trim());
+                BigDecimal deltaAvg = new BigDecimal(p[3].trim());
+
+                if (deltaAvg.compareTo(BigDecimal.ZERO) == 0) {
+                    continue;
+                }
+
+                BigDecimal etaBi = deltaMax.divide(deltaAvg, 6, java.math.RoundingMode.HALF_UP);
+
+                torsionRepo.save(AnalysisTorsion.builder()
+                        .id(UUID.randomUUID())
+                        .analysis(analysis)
+                        .story(p[0].trim())
+                        .direction(p[1].trim())
+                        .deltaMax(deltaMax)
+                        .deltaAvg(deltaAvg)
+                        .etaBi(etaBi)
                         .build());
             }
         }

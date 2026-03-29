@@ -11,15 +11,19 @@ import java.util.UUID;
 
 @Entity
 @Table(name = "findings")
-@Getter @Setter
-@NoArgsConstructor @AllArgsConstructor @Builder
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class Finding {
+
     @Id
     @Column(columnDefinition = "uuid")
     private UUID id;
 
     @ManyToOne(optional = false)
-    @JoinColumn(name="analysis_id")
+    @JoinColumn(name = "analysis_id")
     private Analysis analysis;
 
     @Enumerated(EnumType.STRING)
@@ -35,10 +39,22 @@ public class Finding {
     @Column(nullable = false, columnDefinition = "text")
     private String recommendation;
 
+    @Column(name = "tbdy_reference", length = 50)
+    private String tbdyReference;
+
+    @Column(name = "formula_text", columnDefinition = "text")
+    private String formulaText;
+
+    @Column(name = "check_group", length = 50)
+    private String checkGroup;
+
+    @Column(nullable = false, length = 20)
+    private String status;
+
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name="evidence_json", nullable = false, columnDefinition = "jsonb")
+    @Column(name = "evidence_json", nullable = false, columnDefinition = "jsonb")
     private Map<String, Object> evidenceJson;
 
-    @Column(name="created_at", nullable = false)
+    @Column(name = "created_at", nullable = false)
     private OffsetDateTime createdAt;
 }

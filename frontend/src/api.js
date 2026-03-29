@@ -21,6 +21,7 @@ export async function createProject(name) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ name }),
   });
+
   if (!res.ok) throw new Error(await res.text());
   return res.json();
 }
@@ -47,16 +48,11 @@ export async function parseMock(analysisId) {
   return safeJson(res);
 }
 
-export async function getFindings(analysisId) {
-  const res = await fetch(`${API}/analyses/${analysisId}/findings`);
-  if (!res.ok) throw new Error(await res.text());
-  return res.json();
-}
-
 export async function parseZip(analysisId) {
   const res = await fetch(`${API}/analyses/${analysisId}/parse`, {
     method: "POST",
   });
+
   if (!res.ok) throw new Error(await res.text());
   return safeJson(res);
 }
@@ -67,16 +63,24 @@ export async function upsertSettings(analysisId, settings) {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(settings),
   });
+
   if (!res.ok) throw new Error(await res.text());
   return res.json();
 }
 
 export async function runTbdyChecks(analysisId) {
-  const res = await fetch(`${API}/analyses/${analysisId}/run-tbdy`, {
+  const res = await fetch(`${API}/analyses/${analysisId}/checks/run`, {
     method: "POST",
   });
+
   if (!res.ok) throw new Error(await res.text());
   return safeJson(res);
+}
+
+export async function getFindings(analysisId) {
+  const res = await fetch(`${API}/analyses/${analysisId}/findings`);
+  if (!res.ok) throw new Error(await res.text());
+  return res.json();
 }
 
 export async function getBaseShear(analysisId) {
